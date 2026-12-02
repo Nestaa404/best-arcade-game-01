@@ -1,0 +1,102 @@
+// NEON VOID entry point: fixed-step loop, screen flow, sound wiring, screenshot mode.
+import { STEP } from './config.js';
+import { createInput } from './input.js';
+import { createAudio } from './audio.js';
+import { createWorld, EVENT } from './world.js';
+import { render, SCREEN } from './render.js';
+import { stageShot } from './shots.js';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const params = new URLSearchParams(location.search);
+const shot = params.get('shot');
+const seed = Number(params.get('seed') ?? 20261202) || 20261202;
+
+const world = createWorld(seed);
+const input = createInput(canvas);
+const audio = createAudio();
+
+let screen = SCREEN.title;
+let best = 0;
+try {
+  best = Number(localStorage.getItem('neonvoid-best') ?? 0) || 0;
+} catch {
+  best = 0;
+}
+
+function announce(text) {
+  if (statusEl) statusEl.textContent = text;
+}
+
+function startGame() {
+  world.reset();
+  world.startWave(1);
+  screen = SCREEN.play;
+  audio.unlock();
+  audio.wave();
+  announce('Wave 1. Good luck, pilot.');
+}
+
+function playEvents(events) {
+  if (events & EVENT.shoot) audio.shoot();
+  if (events & EVENT.bigExplosion) audio.explosion(true);
+  else if (events & EVENT.explosion) audio.explosion(false);
+  if (events & EVENT.hurt) audio.hurt();
+  if (events & EVENT.powerup) audio.powerup();
+  if (events & EVENT.dash) audio.dash();
+  if (events & EVENT.bomb) audio.bomb();
+  if (events & EVENT.waveStart) {
+    audio.wave();
+    announce(`${world.state.banner}. Score ${world.state.score}.`);
+  }
+  if (events & EVENT.gameOver) {
+    audio.gameOver();
+    screen = SCREEN.over;
+    if (world.state.score > best) {
+      best = world.state.score;
+      try {
+        localStorage.setItem('neonvoid-best', String(best));
+      } catch {
+        // Storage may be unavailable; the run still counts on screen.
+      }
+    }
+    announce(`Game over. Final score ${world.state.score}.`);
+  }
+}
+
+if (shot) {
+  const staged = stageShot(shot, world);
+  screen = staged.screen;
+  best = staged.best;
+  render(ctx, world.state, screen, best);
+  window.__shotReady = true;
+} else {
+  world.startWave(1);
+  let last = performance.now();
+  let acc = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    acc += Math.min(0.25, (now - last) / 1000);
+    last = now;
+    const pressed = input.consumePressed();
+    if (pressed.has('m')) announce(audio.toggle() ? 'Sound on.' : 'Sound off.');
+    if (screen === SCREEN.title && (pressed.has('enter') || pressed.has('click'))) startGame();
+    else if (screen === SCREEN.over && (pressed.has('r') || pressed.has('enter') || pressed.has('click'))) startGame();
+    else if (screen === SCREEN.play && (pressed.has('p') || pressed.has('escape'))) screen = SCREEN.pause;
+    else if (screen === SCREEN.pause && (pressed.has('p') || pressed.has('escape'))) screen = SCREEN.play;
+    else if (screen === SCREEN.pause && pressed.has('r')) startGame();
+    else if (screen === SCREEN.play && pressed.has('r')) startGame();
+
+    while (acc >= STEP) {
+      acc -= STEP;
+      if (screen === SCREEN.play) {
+        playEvents(world.step(STEP, input.state));
+      } else {
+        world.state.time += STEP;
+      }
+    }
+    render(ctx, world.state, screen, best);
+  }
+  requestAnimationFrame(frame);
+}
