@@ -1,6 +1,7 @@
 // Screenshot scenes (?shot=cover|action|boss|over): each plays the real simulation
 // forward with a simple autopilot, so every frame is genuine gameplay, never a mockup.
-// v2 staging is deliberately dense: full arenas, high combos, every enemy kind on show.
+// v3 staging is denser still: crowned elites, kill-feed entries, wave banners,
+// bullet streaks and a medal debrief — every new mechanic visible in the frame.
 import { STEP, VIEW } from './config.js';
 import { SCREEN } from './render.js';
 
@@ -76,114 +77,177 @@ export function stageShot(name, world) {
   world.reset();
   const s = world.state;
   if (name === 'cover') {
-    // Title over a packed wave-4 battle: the cover sells title AND the full arena.
-    world.startWave(4);
-    grantUpgrades(world, ['twin', 'overdrive']);
+    // Title over a packed wave-6 battle with crowned elites: title AND full arena.
+    world.startWave(6);
+    grantUpgrades(world, ['twin', 'overdrive', 'magnet']);
     s.player.shield = true;
     s.player.spreadTimer = 8;
-    s.score = 41200;
-    run(world, 8, true);
-    // Reinforcements spread across the whole arena so no corner looks empty.
-    world.placeEnemy('chaser', 180, 180);
+    s.player.rapidTimer = 6;
+    s.score = 88400;
+    run(world, 9, true);
+    // Reinforcements across the whole arena, elites crowned, pickups scattered.
+    world.placeEnemy('chaser', 170, 190, true);
     world.placeEnemy('weaver', 420, 150);
-    world.placeEnemy('spinner', 1060, 190);
+    world.placeEnemy('spinner', 1060, 190, true);
     world.placeEnemy('splitter', 1120, 520);
-    world.placeEnemy('lancer', 240, 560);
-    world.placeEnemy('halo', 880, 560);
+    world.placeEnemy('lancer', 230, 570);
+    world.placeEnemy('halo', 890, 570, true);
     world.placeEnemy('chaser', 640, 150);
+    world.placeEnemy('weaver', 120, 380);
+    world.placeEnemy('chaser', 1170, 360);
+    world.placeEnemy('spinner', 350, 620);
+    world.placeEnemy('mite', 560, 240);
+    world.placeEnemy('mite', 730, 250);
+    world.dropPickup(480, 520, 'rapid');
+    world.dropPickup(800, 500, 'bomb');
+    world.dropPickup(180, 480, 'life');
+    world.dropPickup(1080, 460, 'spread');
     s.player.x = 640;
-    s.player.y = 480;
-    run(world, 0.35, true);
+    s.player.y = 510;
+    s.player.shield = true;
+    run(world, 0.4, true);
     world.placeEnemy('weaver', 300, 330);
-    world.placeEnemy('chaser', 980, 350);
-    run(world, 0.2, true);
-    s.combo = 6.5;
-    s.comboTimer = 2.2;
-    return { screen: SCREEN.title, best: 96500 };
+    world.placeEnemy('chaser', 980, 350, true);
+    world.placeEnemy('lancer', 520, 180);
+    run(world, 0.25, true);
+    s.combo = 7.25;
+    s.comboTimer = 2.3;
+    s.bannerTimer = 0;
+    // Clean popup layer so title text never collides with score text.
+    s.popups.length = 0;
+    s.popups.push({ x: 420, y: 610, text: '+2538', life: 0.9, vy: -46 });
+    s.popups.push({ x: 990, y: 300, text: 'ELITE DOWN +1875', life: 1.2, vy: -30, big: true });
+    s.popups.push({ x: 250, y: 250, text: '+700', life: 0.9, vy: -46 });
+    // Land on a blink-on frame so PRESS ENTER is visible in the cover.
+    s.time = Math.floor(s.time) + 0.2;
+    return { screen: SCREEN.title, best: 132400 };
   }
   if (name === 'action') {
-    // Wave 4 mid-fight: lancer telegraphing, halo ring in flight, combo at STARFALL.
-    world.startWave(4);
-    grantUpgrades(world, ['twin', 'overdrive', 'magnet']);
+    // Wave 6 mid-fight, pilot centre-frame: elites, telegraph, halo ring, banner, feed.
+    world.startWave(6);
+    grantUpgrades(world, ['twin', 'overdrive', 'magnet', 'thrusters']);
     s.player.spreadTimer = 10;
     s.player.rapidTimer = 7;
     s.player.shield = true;
-    s.score = 78500;
-    run(world, 5, true);
+    s.score = 112600;
+    run(world, 7, true);
+    s.player.x = 640;
+    s.player.y = 420;
+    s.player.shield = true;
     const lancer = world.placeEnemy('lancer', 300, 250);
     lancer.mode = 'telegraph';
     lancer.modeTimer = 0.5;
-    lancer.lockAngle = Math.atan2(s.player.y - 250, s.player.x - 300);
-    const halo = world.placeEnemy('halo', 980, 240);
+    lancer.lockAngle = Math.atan2(420 - 250, 640 - 300);
+    const halo = world.placeEnemy('halo', 980, 240, true);
     halo.shootTimer = 0.02;
-    halo.hp = 30;
-    halo.maxHp = 30;
-    const splitter = world.placeEnemy('splitter', 1090, 480);
-    splitter.hp = 20;
-    splitter.maxHp = 20;
-    world.placeEnemy('spinner', 170, 470);
+    halo.hp = 40;
+    halo.maxHp = 40;
+    const splitter = world.placeEnemy('splitter', 1090, 500, true);
+    splitter.hp = 24;
+    splitter.maxHp = 24;
+    world.placeEnemy('spinner', 170, 470, true);
     world.placeEnemy('weaver', 520, 170);
     world.placeEnemy('chaser', 760, 620);
     world.placeEnemy('chaser', 150, 160);
     world.placeEnemy('weaver', 1130, 150);
+    world.placeEnemy('chaser', 430, 600);
+    world.placeEnemy('mite', 560, 300);
+    world.placeEnemy('mite', 720, 290);
+    world.placeEnemy('weaver', 240, 350);
+    world.placeEnemy('chaser', 1020, 620);
     world.dropPickup(430, 420, 'shield');
     world.dropPickup(850, 430, 'rapid');
     world.dropPickup(640, 250, 'bomb');
-    run(world, 0.35, true);
+    world.dropPickup(300, 540, 'life');
+    run(world, 0.4, true);
+    s.player.x = 640;
+    s.player.y = 420;
+    run(world, 0.2, true);
     s.combo = 8;
     s.comboTimer = 2.4;
     s.bestCombo = 8;
-    s.popups.push({ x: 640, y: 210, text: 'COMBO x8 — STARFALL!', life: 1.4, vy: -14, big: true });
-    s.popups.push({ x: 430, y: 300, text: '+2400', life: 0.9, vy: -46 });
-    s.popups.push({ x: 900, y: 340, text: '+1600', life: 0.9, vy: -46 });
-    return { screen: SCREEN.play, best: 96500 };
+    // Re-arm the lancer telegraph so its dashed aim line is in the frame.
+    const liveLancer = s.enemies.find((e) => e.kind === 'lancer');
+    if (liveLancer) {
+      liveLancer.mode = 'telegraph';
+      liveLancer.modeTimer = 0.5;
+      liveLancer.lockAngle = Math.atan2(s.player.y - liveLancer.y, s.player.x - liveLancer.x);
+    }
+    // Wave banner still up: the frame shows banner + battle + feed together.
+    s.banner = 'WAVE 6';
+    s.bannerSub = 'CROWNED ELITES INBOUND — 5x SCORE, GUARANTEED POWER-UP';
+    s.bannerTimer = 1.6;
+    s.popups.length = 0;
+    s.popups.push({ x: 640, y: 150, text: 'COMBO x8 — STARFALL!', life: 1.4, vy: -14, big: true });
+    s.popups.push({ x: 300, y: 520, text: '+1750', life: 0.9, vy: -46 });
+    s.popups.push({ x: 1010, y: 380, text: '+950', life: 0.9, vy: -46 });
+    return { screen: SCREEN.play, best: 132400 };
   }
   if (name === 'boss') {
-    // Wave 5: the VOID WARDEN mid radial burst, mites summoned, pilot firing twin streams.
-    world.startWave(5);
-    grantUpgrades(world, ['twin', 'twin', 'overdrive', 'plating']);
-    s.score = 118750;
+    // Wave 10: the VOID WARDEN enraged, radial + spiral in flight, elites flanking.
+    world.startWave(10);
+    grantUpgrades(world, ['twin', 'twin', 'overdrive', 'plating', 'nova']);
+    s.score = 148900;
     s.player.spreadTimer = 10;
+    s.player.rapidTimer = 5;
     s.player.shield = true;
     s.player.invulnerable = 999;
     run(world, 2.2, true);
     // The twin-cannon pilot melts the Warden fast; restage it at fighting strength
     // so the frame catches the boss itself, not its empty arena.
     let boss = s.enemies.find((e) => e.kind === 'boss');
-    if (!boss) boss = world.placeEnemy('boss', 640, 215);
+    if (!boss) boss = world.placeEnemy('boss', 640, 230);
     boss.x = 640;
-    boss.y = 215;
-    boss.hp = 96;
-    boss.maxHp = 130;
+    boss.y = 230;
+    boss.hp = 52;
+    boss.maxHp = 190;
     boss.spawnAnim = 0;
     boss.volley = 1;
     boss.shootTimer = 0.03;
-    world.placeEnemy('chaser', 200, 300);
-    world.placeEnemy('weaver', 1080, 320);
+    world.placeEnemy('chaser', 200, 300, true);
+    world.placeEnemy('weaver', 1080, 320, true);
     world.placeEnemy('lancer', 1020, 560);
-    world.placeEnemy('mite', 560, 300);
-    world.placeEnemy('mite', 720, 300);
+    world.placeEnemy('spinner', 240, 560);
+    world.placeEnemy('halo', 1120, 200);
+    world.placeEnemy('mite', 560, 320);
+    world.placeEnemy('mite', 720, 320);
+    world.placeEnemy('mite', 480, 260);
+    world.placeEnemy('mite', 800, 260);
+    world.placeEnemy('weaver', 380, 180);
+    world.placeEnemy('chaser', 900, 180);
+    world.dropPickup(300, 440, 'bomb');
+    world.dropPickup(980, 440, 'shield');
     s.player.x = 640;
     s.player.y = 540;
     s.player.invulnerable = 999;
-    // Step until a fresh radial ring is in flight, then freeze on it.
+    s.player.shield = true;
+    // Step until fresh radial + spiral fire is in flight, then freeze on it.
     let waited = 0;
-    while (s.enemyBullets.length < 14 && waited < 60 * 6) {
+    while (s.enemyBullets.length < 22 && waited < 60 * 6) {
       world.step(STEP, autopilot(s, true));
       waited += 1;
     }
     run(world, 0.35, true);
+    s.player.x = 640;
+    s.player.y = 540;
     s.player.invulnerable = 1.5;
-    s.combo = 6.25;
+    s.player.shield = true;
+    s.combo = 6.75;
     s.comboTimer = 2.2;
-    return { screen: SCREEN.play, best: 96500 };
+    s.bannerTimer = 0;
+    s.popups.length = 0;
+    s.popups.push({ x: 200, y: 250, text: 'ELITE DOWN +1875', life: 1.2, vy: -30, big: true });
+    s.popups.push({ x: 900, y: 200, text: '+200', life: 0.9, vy: -46 });
+    s.popups.push({ x: 560, y: 360, text: '+125', life: 0.9, vy: -46 });
+    return { screen: SCREEN.play, best: 132400 };
   }
-  // Game over: a real run first (kills, shots and survival time all genuine),
+  // Game over: a long real run first (kills, elites, medals all genuine),
   // then the pilot gets reckless on the last life and the ship falls.
-  world.startWave(6);
-  grantUpgrades(world, ['twin', 'overdrive', 'nova']);
+  world.startWave(7);
+  grantUpgrades(world, ['twin', 'overdrive', 'nova', 'magnet']);
   s.player.spreadTimer = 12;
-  run(world, 26, true);
+  s.player.rapidTimer = 10;
+  run(world, 45, true);
   if (!s.over) {
     s.lives = 1;
     s.player.shield = false;
@@ -222,5 +286,5 @@ export function stageShot(name, world) {
     for (let i = 0; i < 60 * 5 && !s.over; i += 1) world.step(STEP, autopilot(s, true));
   }
   run(world, 1.2, true);
-  return { screen: SCREEN.over, best: 96500 };
+  return { screen: SCREEN.over, best: 132400 };
 }

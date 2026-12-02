@@ -1,5 +1,6 @@
-// STARFALL VOID renderer: parallax nebula arena, neon vector sprites, HUD, draft cards.
-import { ARENA, COMBO, PALETTE, PLAYER, UPGRADES, VIEW } from './config.js';
+// STARFALL VOID renderer (v3): brighter parallax nebula arena, bigger neon sprites,
+// crowned-elite markers, kill-feed HUD, wave banners, medal game-over panel.
+import { ARENA, COMBO, ENEMY, MEDALS, PALETTE, PLAYER, RANKS, UPGRADES, VIEW } from './config.js';
 
 export const SCREEN = { title: 'title', play: 'play', pause: 'pause', over: 'over' };
 
@@ -44,8 +45,8 @@ function drawBackground(ctx, state) {
     const nx = neb.x + Math.sin(state.time * 0.05 + neb.phase) * neb.drift * 4;
     const ny = neb.y + Math.cos(state.time * 0.04 + neb.phase) * neb.drift * 3;
     const ng = ctx.createRadialGradient(nx, ny, 0, nx, ny, neb.r);
-    ng.addColorStop(0, `rgba(${neb.rgb}, 0.20)`);
-    ng.addColorStop(0.55, `rgba(${neb.rgb}, 0.09)`);
+    ng.addColorStop(0, `rgba(${neb.rgb}, 0.34)`);
+    ng.addColorStop(0.55, `rgba(${neb.rgb}, 0.16)`);
     ng.addColorStop(1, `rgba(${neb.rgb}, 0)`);
     ctx.fillStyle = ng;
     ctx.beginPath();
@@ -78,6 +79,29 @@ function drawBackground(ctx, state) {
   ctx.strokeStyle = PALETTE.gridBright;
   ctx.lineWidth = 2;
   ctx.strokeRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
+  // Arena corner brackets + a faint centre emblem so the field reads as a designed arena.
+  ctx.strokeStyle = 'rgba(63, 242, 255, 0.55)';
+  ctx.lineWidth = 3;
+  const cl = 26;
+  const corners = [
+    [ARENA.left, ARENA.top, 1, 1], [ARENA.right, ARENA.top, -1, 1],
+    [ARENA.left, ARENA.bottom, 1, -1], [ARENA.right, ARENA.bottom, -1, -1],
+  ];
+  for (const [cx, cy, sx, sy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(cx + sx * cl, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + sy * cl);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(120, 140, 255, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(640, 396, 120, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(640, 396, 88, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 function drawPlayer(ctx, state) {
@@ -87,8 +111,9 @@ function drawPlayer(ctx, state) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(p.angle);
+  ctx.scale(1.4, 1.4);
   ctx.shadowColor = PALETTE.player;
-  ctx.shadowBlur = 22;
+  ctx.shadowBlur = 26;
   ctx.fillStyle = PALETTE.player;
   ctx.beginPath();
   ctx.moveTo(20, 0);
@@ -98,6 +123,14 @@ function drawPlayer(ctx, state) {
   ctx.closePath();
   ctx.fill();
   ctx.shadowBlur = 0;
+  ctx.fillStyle = '#0a2a3a';
+  ctx.beginPath();
+  ctx.moveTo(12, 0);
+  ctx.lineTo(-6, 6);
+  ctx.lineTo(-3, 0);
+  ctx.lineTo(-6, -6);
+  ctx.closePath();
+  ctx.fill();
   ctx.fillStyle = PALETTE.playerCore;
   ctx.beginPath();
   ctx.arc(2, 0, 5, 0, Math.PI * 2);
@@ -114,8 +147,8 @@ function drawPlayer(ctx, state) {
     ctx.fill();
   }
   // Engine flame.
-  const flame = 8 + Math.sin(state.time * 30) * 3;
-  ctx.fillStyle = 'rgba(255, 160, 60, 0.9)';
+  const flame = 10 + Math.sin(state.time * 30) * 3.5;
+  ctx.fillStyle = 'rgba(255, 160, 60, 0.95)';
   ctx.beginPath();
   ctx.moveTo(-12, 5);
   ctx.lineTo(-12 - flame, 0);
@@ -125,13 +158,20 @@ function drawPlayer(ctx, state) {
   ctx.restore();
   ctx.globalAlpha = 1;
   if (p.shield) {
+    // Double shield ring (v3): solid inner ring + rotating dashed outer ring.
     ctx.save();
     ctx.strokeStyle = PALETTE.shield;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 3;
     ctx.shadowColor = PALETTE.shield;
-    ctx.shadowBlur = 16;
+    ctx.shadowBlur = 18;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 26 + Math.sin(state.time * 5) * 2, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 34 + Math.sin(state.time * 5) * 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -state.time * 30;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 43, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -174,7 +214,7 @@ function drawEnemy(ctx, e, state) {
     ctx.restore();
   }
 
-  const scale = e.spawnAnim > 0 ? 1 - e.spawnAnim / 0.35 : 1;
+  const scale = (e.spawnAnim > 0 ? 1 - e.spawnAnim / 0.35 : 1) * (e.radius / ENEMY[e.kind].radius);
   ctx.save();
   ctx.translate(e.x, e.y);
   ctx.scale(scale, scale);
@@ -282,14 +322,52 @@ function drawEnemy(ctx, e, state) {
   }
   ctx.restore();
 
+  // Crowned elite marker (v3): gold crown, double ring, ELITE tag — readable at a glance.
+  if (e.elite && e.spawnAnim <= 0) {
+    ctx.save();
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.shadowColor = PALETTE.gold;
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.radius + 7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([7, 6]);
+    ctx.lineDashOffset = state.time * 22;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.radius + 13, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Crown: three spikes over the hull.
+    ctx.fillStyle = PALETTE.gold;
+    const cy = e.y - e.radius - 16;
+    ctx.beginPath();
+    ctx.moveTo(e.x - 11, cy + 8);
+    ctx.lineTo(e.x - 11, cy - 2);
+    ctx.lineTo(e.x - 5, cy + 3);
+    ctx.lineTo(e.x, cy - 5);
+    ctx.lineTo(e.x + 5, cy + 3);
+    ctx.lineTo(e.x + 11, cy - 2);
+    ctx.lineTo(e.x + 11, cy + 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ELITE', e.x, e.y + e.radius + 22);
+    ctx.restore();
+  }
+
   // HP pips for sturdy non-boss enemies; bosses get the wide top bar instead.
   if (e.kind !== 'boss' && e.kind !== 'herald' && e.maxHp >= 3 && e.spawnAnim <= 0) {
-    const w = 36;
+    const w = e.elite ? 48 : 36;
     const frac = Math.max(0, e.hp / e.maxHp);
+    const barY = e.y - e.radius - (e.elite ? 30 : 14);
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(e.x - w / 2, e.y - e.radius - 14, w, 6);
+    ctx.fillRect(e.x - w / 2, barY, w, 6);
     ctx.fillStyle = PALETTE.gold;
-    ctx.fillRect(e.x - w / 2, e.y - e.radius - 14, w * frac, 6);
+    ctx.fillRect(e.x - w / 2, barY, w * frac, 6);
   }
 }
 
@@ -306,16 +384,16 @@ function drawPickup(ctx, pk) {
   ctx.save();
   ctx.translate(pk.x, pk.y + bob);
   ctx.shadowColor = st.color;
-  ctx.shadowBlur = 16;
-  ctx.fillStyle = 'rgba(5, 8, 24, 0.9)';
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = 'rgba(5, 8, 24, 0.92)';
   ctx.strokeStyle = st.color;
-  ctx.lineWidth = 2.5;
-  polygon(ctx, 0, 0, 15, 4, Math.PI / 4);
+  ctx.lineWidth = 3;
+  polygon(ctx, 0, 0, 18, 4, Math.PI / 4);
   ctx.fill();
   ctx.stroke();
   ctx.shadowBlur = 0;
   ctx.fillStyle = st.color;
-  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.font = 'bold 17px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(st.label, 0, 1);
@@ -332,11 +410,12 @@ function drawBossBar(ctx, state) {
   const y = 100;
   ctx.save();
   ctx.textAlign = 'center';
+  const enraged = boss.hp < boss.maxHp * 0.35;
   ctx.fillStyle = color;
-  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.shadowColor = color;
   ctx.shadowBlur = 10;
-  ctx.fillText(name, 640, y - 6);
+  ctx.fillText(enraged ? `${name} — ENRAGED!` : name, 640, y - 6);
   ctx.shadowBlur = 0;
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
   ctx.fillRect(x - 2, y + 2, w + 4, 14);
@@ -450,6 +529,23 @@ function drawHud(ctx, state, best) {
     ctx.fillText(`BEST ${best}`, 1236, 110);
   }
 
+  // Run counters + kill-feed (v3) down the right edge.
+  ctx.textAlign = 'right';
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.text;
+  ctx.fillText(`KILLS ${state.kills}`, 1236, 132);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillText(`ELITES DOWN ${state.eliteKills}`, 1236, 152);
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  let fy = 178;
+  for (const f of state.feed) {
+    ctx.globalAlpha = Math.min(1, f.life / 1.2);
+    ctx.fillStyle = f.color;
+    ctx.fillText(`${f.text} +${f.pts}`, 1236, fy);
+    fy += 19;
+  }
+  ctx.globalAlpha = 1;
+
   // Installed upgrade chips along the bottom-left.
   if (state.upgradesTaken.length > 0) {
     const counts = new Map();
@@ -488,11 +584,23 @@ function drawBanner(ctx, state) {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.textAlign = 'center';
+  // Backing band so the banner reads over any battle density.
+  ctx.fillStyle = 'rgba(4, 6, 20, 0.55)';
+  ctx.fillRect(240, 272, 800, 104);
+  ctx.strokeStyle = 'rgba(255, 210, 63, 0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(240, 272, 800, 104);
   ctx.fillStyle = PALETTE.gold;
-  ctx.font = 'bold 54px system-ui, sans-serif';
+  ctx.font = 'bold 58px system-ui, sans-serif';
   ctx.shadowColor = PALETTE.gold;
   ctx.shadowBlur = 26;
-  ctx.fillText(state.banner, 640, 330);
+  ctx.fillText(state.banner, 640, 322);
+  ctx.shadowBlur = 0;
+  if (state.bannerSub) {
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.fillText(state.bannerSub, 640, 354);
+  }
   ctx.restore();
 }
 
@@ -558,78 +666,207 @@ function drawDraft(ctx, state) {
 }
 
 function drawTitle(ctx, state, best) {
-  ctx.fillStyle = 'rgba(3, 4, 16, 0.58)';
+  // Light veil only: the live battle behind the title is part of the cover (v3).
+  ctx.fillStyle = 'rgba(3, 4, 16, 0.34)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   ctx.textAlign = 'center';
   ctx.save();
   ctx.shadowColor = PALETTE.player;
-  ctx.shadowBlur = 34;
-  ctx.fillStyle = PALETTE.player;
-  ctx.font = 'bold 92px system-ui, sans-serif';
-  ctx.fillText('STARFALL VOID', 640, 205);
+  ctx.shadowBlur = 38;
+  const tg = ctx.createLinearGradient(240, 0, 1040, 0);
+  tg.addColorStop(0, '#3ff2ff');
+  tg.addColorStop(0.5, '#eaffff');
+  tg.addColorStop(1, '#c44dff');
+  ctx.fillStyle = tg;
+  ctx.font = 'bold 96px system-ui, sans-serif';
+  ctx.fillText('STARFALL VOID', 640, 190);
   ctx.restore();
   ctx.fillStyle = PALETTE.gold;
-  ctx.font = 'bold 26px system-ui, sans-serif';
-  ctx.fillText('— NEON ARENA —', 640, 252);
+  ctx.font = 'bold 24px system-ui, sans-serif';
+  ctx.fillText('DRAFT AN UPGRADE AFTER EVERY WAVE · HUNT THE CROWNED ELITES', 640, 232);
+
+  // Feature chips: the whole game on one row.
+  const chips = ['9 HOSTILES', 'CROWNED ELITES 5x', '2 BOSSES', '6 UPGRADES', 'COMBO x8', 'DASH + NOVA BOMBS'];
+  ctx.font = 'bold 14px system-ui, sans-serif';
+  const widths = chips.map((c) => ctx.measureText(c).width + 26);
+  const totalW = widths.reduce((a, b) => a + b, 0) + (chips.length - 1) * 10;
+  let cx = 640 - totalW / 2;
+  chips.forEach((chip, i) => {
+    ctx.fillStyle = 'rgba(5, 8, 24, 0.85)';
+    ctx.strokeStyle = i === 1 ? PALETTE.gold : PALETTE.player;
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(cx, 254, widths[i], 30);
+    ctx.strokeRect(cx, 254, widths[i], 30);
+    ctx.fillStyle = i === 1 ? PALETTE.gold : PALETTE.text;
+    ctx.fillText(chip, cx + widths[i] / 2, 270);
+    cx += widths[i] + 10;
+  });
+
   ctx.fillStyle = PALETTE.text;
-  ctx.font = '20px system-ui, sans-serif';
-  ctx.fillText('Twin-stick arena survival. Clear every wave, draft an upgrade, chain kills for combo score.', 640, 304);
+  ctx.font = '18px system-ui, sans-serif';
+  ctx.fillText('Twin-stick arena survival: clear the wave, pick 1 of 3 upgrades, chain kills for combo score.', 640, 322);
   ctx.fillStyle = PALETTE.dim;
-  ctx.font = '17px system-ui, sans-serif';
-  ctx.fillText('WASD / Arrows — move        Mouse — aim        Hold mouse / Z — fire', 640, 350);
-  ctx.fillText('Shift / Space / Right-click — dash        E — nova bomb        P — pause', 640, 378);
-  ctx.fillText('8 hostiles: chasers, weavers, spinners, splitters, dashing lancers, ring-firing halos,', 640, 412);
-  ctx.fillText('the VOID HERALD mini-boss and the VOID WARDEN. Pick 1 of 3 upgrades after every wave.', 640, 438);
+  ctx.font = '16px system-ui, sans-serif';
+  ctx.fillText('WASD — move · Mouse — aim · Hold mouse / Z — fire · Shift — dash · E — nova bomb · 1-3 — draft', 640, 350);
+
+  // Enemy roster strip: real colours and names, elites crowned.
+  const roster = [
+    ['chaser', 'CHASER'], ['weaver', 'WEAVER'], ['spinner', 'SPINNER'], ['splitter', 'SPLITTER'],
+    ['lancer', 'LANCER'], ['halo', 'HALO'], ['herald', 'HERALD'], ['boss', 'WARDEN'],
+  ];
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  roster.forEach(([kind, label], i) => {
+    const rx = 290 + i * 100;
+    const ry = 392;
+    ctx.save();
+    ctx.shadowColor = ENEMY_COLORS[kind];
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = ENEMY_COLORS[kind];
+    polygon(ctx, rx, ry, kind === 'boss' ? 17 : kind === 'herald' ? 15 : 12, kind === 'weaver' ? 4 : 6, i * 0.4);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = PALETTE.text;
+    ctx.fillText(label, rx, ry + 28);
+  });
+  ctx.fillStyle = PALETTE.gold;
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillText('♛ = CROWNED ELITE · 5x SCORE · ALWAYS DROPS A POWER-UP', 640, 442);
+
   const blink = Math.floor(state.time * 2) % 2 === 0;
   if (blink) {
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 28px system-ui, sans-serif';
-    ctx.fillText('PRESS ENTER OR CLICK TO LAUNCH', 640, 512);
+    ctx.fillText('PRESS ENTER OR CLICK TO LAUNCH', 640, 560);
   }
   if (best > 0) {
     ctx.fillStyle = PALETTE.gold;
     ctx.font = 'bold 18px system-ui, sans-serif';
-    ctx.fillText(`BEST SCORE ${best}`, 640, 562);
+    ctx.fillText(`BEST SCORE ${best}`, 640, 598);
   }
 }
 
 function drawGameOver(ctx, state, best) {
-  ctx.fillStyle = 'rgba(10, 2, 10, 0.78)';
+  ctx.fillStyle = 'rgba(10, 2, 10, 0.62)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   ctx.textAlign = 'center';
   ctx.save();
   ctx.shadowColor = PALETTE.boss;
-  ctx.shadowBlur = 30;
+  ctx.shadowBlur = 32;
   ctx.fillStyle = PALETTE.boss;
-  ctx.font = 'bold 84px system-ui, sans-serif';
-  ctx.fillText('GAME OVER', 640, 195);
+  ctx.font = 'bold 72px system-ui, sans-serif';
+  ctx.fillText('GAME OVER', 640, 158);
   ctx.restore();
-  ctx.fillStyle = PALETTE.dim;
-  ctx.font = 'bold 16px system-ui, sans-serif';
-  ctx.fillText('FINAL SCORE', 640, 252);
+
+  // Debrief panel (v3): rank, stat grid, kill breakdown, medals — all real run data.
+  const px = 240;
+  const py = 182;
+  const pw = 800;
+  const ph = 440;
+  ctx.fillStyle = 'rgba(6, 8, 26, 0.92)';
+  ctx.strokeStyle = PALETTE.player;
+  ctx.lineWidth = 2;
+  ctx.fillRect(px, py, pw, ph);
+  ctx.strokeRect(px, py, pw, ph);
+
+  const rank = RANKS.find((r) => state.score >= r.min) ?? RANKS[RANKS.length - 1];
+  ctx.fillStyle = PALETTE.gold;
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.fillText('PILOT RANK', 640, py + 26);
+  ctx.font = 'bold 30px system-ui, sans-serif';
+  ctx.fillText(rank.title, 640, py + 56);
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 64px system-ui, sans-serif';
-  ctx.fillText(String(state.score), 640, 306);
+  ctx.font = 'bold 52px system-ui, sans-serif';
+  ctx.fillText(String(state.score), 640, py + 104);
+  ctx.fillStyle = PALETTE.dim;
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillText(state.score >= best && best > 0 ? '★ NEW BEST SCORE ★' : `FINAL SCORE · BEST ${best}`, 640, py + 128);
+
   const accuracy = state.shotsFired > 0 ? Math.round((state.shotsHit / state.shotsFired) * 100) : 0;
   const survived = `${Math.floor(state.time / 60)}:${String(Math.floor(state.time % 60)).padStart(2, '0')}`;
-  ctx.fillStyle = PALETTE.text;
-  ctx.font = '20px system-ui, sans-serif';
-  ctx.fillText(`Wave reached ${state.wave}   ·   Kills ${state.kills}   ·   Best combo x${state.bestCombo}`, 640, 362);
-  ctx.fillText(`Accuracy ${accuracy}%   ·   Survived ${survived}   ·   Shots ${state.shotsFired}`, 640, 392);
+  const stats = [
+    ['WAVE REACHED', String(state.wave)],
+    ['WAVES CLEARED', String(state.wavesCleared)],
+    ['KILLS', String(state.kills)],
+    ['ELITES DOWN', String(state.eliteKills)],
+    ['BEST COMBO', `x${state.bestCombo}`],
+    ['SURVIVED', survived],
+    ['SHOTS FIRED', String(state.shotsFired)],
+    ['ACCURACY', `${accuracy}%`],
+  ];
+  stats.forEach(([label, value], i) => {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const sx = px + 110 + col * 195;
+    const sy = py + 166 + row * 52;
+    ctx.fillStyle = PALETTE.dim;
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillText(label, sx, sy);
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.fillText(value, sx, sy + 24);
+  });
+  // Accuracy bar under the grid.
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.fillRect(px + 60, py + 258, pw - 120, 8);
+  ctx.fillStyle = PALETTE.player;
+  ctx.fillRect(px + 60, py + 258, ((pw - 120) * Math.min(100, accuracy)) / 100, 8);
+
+  // Kill breakdown: top hostiles by kills, with bars.
+  const breakdown = Object.entries(state.killsByKind).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = PALETTE.dim;
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillText('KILLS BY HOSTILE', px + 60, py + 284);
+  const maxKills = Math.max(1, ...breakdown.map(([, n]) => n));
+  breakdown.forEach(([kind, n], i) => {
+    const by = py + 296 + i * 16;
+    ctx.fillStyle = ENEMY_COLORS[kind];
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillText(ENEMY[kind].label, px + 60, by + 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(px + 170, by - 3, 150, 8);
+    ctx.fillStyle = ENEMY_COLORS[kind];
+    ctx.fillRect(px + 170, by - 3, (150 * n) / maxKills, 8);
+    ctx.fillStyle = PALETTE.text;
+    ctx.fillText(String(n), px + 330, by + 4);
+  });
+
+  // Medals: earned shine gold, locked stay dim with their requirement.
+  ctx.textAlign = 'left';
+  ctx.fillStyle = PALETTE.dim;
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillText('MEDALS', px + 430, py + 284);
+  MEDALS.forEach((medal, i) => {
+    const earned = medal.test(state);
+    const my = py + 296 + i * 16;
+    ctx.fillStyle = earned ? PALETTE.gold : 'rgba(157, 178, 216, 0.45)';
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillText(`${earned ? '★' : '☆'} ${medal.name}`, px + 430, my + 4);
+    ctx.fillStyle = earned ? PALETTE.text : 'rgba(157, 178, 216, 0.45)';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText(medal.req, px + 590, my + 4);
+  });
+
+  ctx.textAlign = 'center';
   if (state.upgradesTaken.length > 0) {
     const names = state.upgradesTaken.map((id) => (UPGRADES.find((u) => u.id === id) ?? {}).name ?? id);
     ctx.fillStyle = PALETTE.gold;
-    ctx.font = 'bold 16px system-ui, sans-serif';
-    ctx.fillText(`Upgrades: ${names.join(' · ')}`, 640, 426);
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    const buildLine = `BUILD: ${names.join(' · ')}`;
+    if (ctx.measureText(buildLine).width <= pw - 60) {
+      ctx.fillText(buildLine, 640, py + ph - 22);
+    } else {
+      // Long builds wrap onto two centred lines inside the panel.
+      const half = Math.ceil(names.length / 2);
+      ctx.fillText(`BUILD: ${names.slice(0, half).join(' · ')}`, 640, py + ph - 40);
+      ctx.fillText(names.slice(half).join(' · '), 640, py + ph - 20);
+    }
   }
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = 'bold 20px system-ui, sans-serif';
-  ctx.fillText(state.score >= best && best > 0 ? 'NEW BEST SCORE!' : `BEST ${best}`, 640, 462);
   const blink = Math.floor(state.time * 2) % 2 === 0;
   if (blink) {
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 26px system-ui, sans-serif';
-    ctx.fillText('PRESS R OR CLICK TO PLAY AGAIN', 640, 522);
+    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.fillText('PRESS R OR CLICK TO PLAY AGAIN', 640, py + ph + 44);
   }
 }
 
@@ -664,8 +901,24 @@ export function render(ctx, state, screen, best) {
     ctx.restore();
   }
   for (const pk of state.pickups) drawPickup(ctx, pk);
-  for (const b of state.bullets) glowCircle(ctx, b.x, b.y, 4, PALETTE.bullet);
-  for (const b of state.enemyBullets) glowCircle(ctx, b.x, b.y, 5, PALETTE.enemyBullet);
+  // Player bullets as glowing streaks (v3): direction and density read instantly.
+  ctx.save();
+  ctx.strokeStyle = PALETTE.bullet;
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  ctx.shadowColor = PALETTE.bullet;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  for (const b of state.bullets) {
+    ctx.moveTo(b.x - b.vx * 0.018, b.y - b.vy * 0.018);
+    ctx.lineTo(b.x, b.y);
+  }
+  ctx.stroke();
+  ctx.restore();
+  for (const b of state.enemyBullets) {
+    glowCircle(ctx, b.x, b.y, 5.5, PALETTE.enemyBullet);
+    glowCircle(ctx, b.x, b.y, 2, '#ffffff');
+  }
   for (const e of state.enemies) drawEnemy(ctx, e, state);
   drawPlayer(ctx, state);
   for (const pt of state.particles) {
@@ -689,13 +942,18 @@ export function render(ctx, state, screen, best) {
   for (const pp of state.popups) {
     ctx.globalAlpha = Math.min(1, pp.life);
     if (pp.big) {
-      ctx.font = 'bold 30px system-ui, sans-serif';
+      ctx.font = 'bold 32px system-ui, sans-serif';
       ctx.shadowColor = PALETTE.gold;
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = 18;
     } else {
-      ctx.font = 'bold 16px system-ui, sans-serif';
-      ctx.shadowBlur = 0;
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = 'rgba(0,0,0,0.8)';
     }
+    // Dark outline keeps score popups readable over bright explosions (v3).
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(5, 5, 20, 0.85)';
+    ctx.strokeText(pp.text, pp.x, pp.y);
     ctx.fillStyle = PALETTE.gold;
     ctx.fillText(pp.text, pp.x, pp.y);
   }

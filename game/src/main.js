@@ -1,4 +1,4 @@
-// STARFALL VOID entry point: fixed-step loop, screen flow, upgrade drafts, sound wiring.
+// STARFALL VOID entry point (v3): fixed-step loop, screen flow, upgrade drafts, sound wiring.
 import { STEP } from './config.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';

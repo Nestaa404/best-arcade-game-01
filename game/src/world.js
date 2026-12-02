@@ -1,6 +1,7 @@
-// STARFALL VOID world simulation: waves, 8 enemy kinds, upgrade drafts, combo scoring.
-// Pure logic with no DOM access, so screenshot scenes can fast-forward real games.
-import { ARENA, COMBO, ENEMY, PLAYER, POWER, UPGRADES, VIEW, WAVE } from './config.js';
+// STARFALL VOID world simulation (v3): 9 enemy kinds, crowned elites, upgrade drafts,
+// combo scoring, kill-feed, run statistics for medals. Pure logic, no DOM access,
+// so screenshot scenes can fast-forward real games.
+import { ARENA, COMBO, ELITE, ENEMY, PLAYER, POWER, UPGRADES, VIEW, WAVE } from './config.js';
 import { makeRandom } from './random.js';
 
 export const EVENT = {
@@ -45,7 +46,17 @@ export function createWorld(seed) {
     comboTimer: 0,
     over: false,
     banner: '',
+    bannerSub: '',
     bannerTimer: 0,
+    // v3 run statistics: every game-over number and medal comes from these.
+    killsByKind: {},
+    eliteKills: 0,
+    wavesCleared: 0,
+    bombsUsed: 0,
+    dashesUsed: 0,
+    shieldBreaks: 0,
+    pickupsTaken: 0,
+    feed: [],
     shake: 0,
     flash: 0,
     nextExtraLife: PLAYER.extraLifeEvery,
@@ -135,7 +146,7 @@ export function createWorld(seed) {
       state.popups.push({ x: VIEW.width / 2, y: 150, text: 'EXTRA LIFE!', life: 1.6, vy: -20 });
       events |= EVENT.extraLife;
     }
-    return events;
+    return { events, gained };
   }
 
   // Layered explosion: glowing debris, fast shards, and an expanding shockwave ring.
@@ -173,15 +184,20 @@ export function createWorld(seed) {
     state.rings.push({ x, y, r: 6, maxR: big ? 150 : 52, life: big ? 0.55 : 0.34, maxLife: big ? 0.55 : 0.34, color });
   }
 
-  function makeEnemy(kind, x, y) {
+  function makeEnemy(kind, x, y, forceElite = false) {
     const spec = ENEMY[kind];
     const scaled = kind === 'boss' ? state.wave * 6 : kind === 'herald' ? state.wave * 4 : 0;
+    // Crowned elites (v3): tougher, bigger, worth 5x — never bosses or mites.
+    const canElite = kind !== 'boss' && kind !== 'herald' && kind !== 'mite';
+    const elite = canElite && (forceElite || (state.wave >= ELITE.fromWave && rng.chance(ELITE.chance)));
+    const hp = (spec.hp + scaled) * (elite ? ELITE.hpMul : 1);
     return {
       kind, x, y,
+      elite,
       vx: 0, vy: 0,
-      hp: spec.hp + scaled,
-      maxHp: spec.hp + scaled,
-      radius: spec.radius,
+      hp,
+      maxHp: hp,
+      radius: spec.radius * (elite ? ELITE.radiusMul : 1),
       angle: rng.range(0, Math.PI * 2),
       shootTimer: rng.range(0.8, 1.6),
       phase: rng.range(0, Math.PI * 2),
@@ -214,8 +230,8 @@ export function createWorld(seed) {
   }
 
   // Direct placement for screenshot staging: real enemies, exact positions.
-  function placeEnemy(kind, x, y) {
-    const e = makeEnemy(kind, x, y);
+  function placeEnemy(kind, x, y, elite = false) {
+    const e = makeEnemy(kind, x, y, elite);
     e.spawnAnim = 0;
     state.enemies.push(e);
     return e;
@@ -234,16 +250,21 @@ export function createWorld(seed) {
     state.spawnQueue = [];
     if (isBossWave(n)) {
       state.banner = `WAVE ${n} — VOID WARDEN`;
+      state.bannerSub = 'BOSS INBOUND · RADIAL BURSTS + SPIRAL VOLLEYS · BREAK IT FOR A LIFE';
       state.spawnQueue.push('boss');
       for (let i = 0; i < 4 + n; i += 1) state.spawnQueue.push(rng.pick(['chaser', 'weaver', 'mite', 'lancer']));
       state.bossActive = true;
     } else if (isHeraldWave(n)) {
       state.banner = `WAVE ${n} — VOID HERALD`;
+      state.bannerSub = 'MINI-BOSS · TWIN-ARM SPIRAL FIRE · IT SUMMONS MITES';
       state.spawnQueue.push('herald');
       for (let i = 0; i < 3 + n; i += 1) state.spawnQueue.push(rng.pick(['chaser', 'weaver', 'splitter', 'lancer']));
       state.bossActive = true;
     } else {
       state.banner = `WAVE ${n}`;
+      state.bannerSub = n >= ELITE.fromWave
+        ? 'CROWNED ELITES INBOUND — 5x SCORE, GUARANTEED POWER-UP'
+        : 'CHAIN KILLS TO RAISE THE COMBO · CLEAR THE WAVE TO DRAFT AN UPGRADE';
       const count = WAVE.baseCount + (n - 1) * WAVE.perWave;
       for (let i = 0; i < count; i += 1) {
         const roll = rng.next();
@@ -262,6 +283,7 @@ export function createWorld(seed) {
   }
 
   function openDraft() {
+    state.wavesCleared += 1;
     const pool = [...UPGRADES];
     const choices = [];
     while (choices.length < 3 && pool.length > 0) {
@@ -289,9 +311,24 @@ export function createWorld(seed) {
   function killEnemy(enemy, index) {
     const big = enemy.kind === 'boss' || enemy.kind === 'herald';
     let events = big ? EVENT.bigExplosion : EVENT.explosion;
-    events |= addScore(ENEMY[enemy.kind].score, enemy.x, enemy.y - 14);
+    const base = ENEMY[enemy.kind].score * (enemy.elite ? ELITE.scoreMul : 1);
+    const scored = addScore(base, enemy.x, enemy.y - 14);
+    events |= scored.events;
     state.kills += 1;
-    burst(enemy.x, enemy.y, ENEMY_COLORS[enemy.kind], big ? 90 : 16, big ? 340 : 220, big);
+    state.killsByKind[enemy.kind] = (state.killsByKind[enemy.kind] ?? 0) + 1;
+    if (enemy.elite) {
+      state.eliteKills += 1;
+      state.popups.push({ x: enemy.x, y: enemy.y - 36, text: `ELITE DOWN +${scored.gained}`, life: 1.3, vy: -30, big: true });
+    }
+    // Kill-feed (v3): the last five kills scroll on the right edge of the HUD.
+    state.feed.unshift({
+      text: `${enemy.elite ? 'ELITE ' : ''}${ENEMY[enemy.kind].label}`,
+      pts: scored.gained,
+      color: ENEMY_COLORS[enemy.kind],
+      life: 4,
+    });
+    if (state.feed.length > 5) state.feed.length = 5;
+    burst(enemy.x, enemy.y, ENEMY_COLORS[enemy.kind], big ? 90 : enemy.elite ? 44 : 16, big ? 340 : 220, big || enemy.elite);
     if (enemy.kind === 'splitter') {
       for (let i = 0; i < 3; i += 1) {
         const a = rng.range(0, Math.PI * 2);
@@ -307,6 +344,10 @@ export function createWorld(seed) {
       state.flash = 0.5;
       state.bossActive = false;
       dropPickup(enemy.x, enemy.y, 'life');
+    } else if (enemy.elite) {
+      // Elites always pay out: a guaranteed power-up where the crown fell.
+      dropPickup(enemy.x, enemy.y, rng.pick(POWER.kinds));
+      state.shake = Math.max(state.shake, 6);
     } else if (rng.chance(POWER.dropChance)) {
       dropPickup(enemy.x, enemy.y, rng.pick(POWER.kinds));
     }
@@ -319,6 +360,7 @@ export function createWorld(seed) {
   }
 
   function applyPickup(kind) {
+    state.pickupsTaken += 1;
     const p = state.player;
     if (kind === 'rapid') p.rapidTimer = POWER.duration;
     if (kind === 'spread') p.spreadTimer = POWER.duration;
@@ -334,6 +376,7 @@ export function createWorld(seed) {
     if (p.invulnerable > 0 || !p.alive) return 0;
     if (p.shield) {
       p.shield = false;
+      state.shieldBreaks += 1;
       p.invulnerable = 1.2;
       burst(p.x, p.y, '#4dc9ff', 22, 260);
       state.popups.push({ x: p.x, y: p.y - 30, text: 'SHIELD DOWN!', life: 1.1, vy: -26 });
@@ -412,6 +455,7 @@ export function createWorld(seed) {
       p.angle = Math.atan2(input.aimY - p.y, input.aimX - p.x);
       p.dashCooldown = Math.max(0, p.dashCooldown - dt);
       if (input.dash && p.dashCooldown <= 0 && (input.moveX !== 0 || input.moveY !== 0)) {
+        state.dashesUsed += 1;
         p.dashTimer = PLAYER.dashTime;
         p.dashCooldown = PLAYER.dashCooldown * p.dashCdMul;
         p.invulnerable = Math.max(p.invulnerable, PLAYER.dashTime + 0.08);
@@ -425,6 +469,15 @@ export function createWorld(seed) {
       p.x = Math.min(ARENA.right - PLAYER.radius, Math.max(ARENA.left + PLAYER.radius, p.x + p.vx * dt));
       p.y = Math.min(ARENA.bottom - PLAYER.radius, Math.max(ARENA.top + PLAYER.radius, p.y + p.vy * dt));
       if (dashing) burst(p.x, p.y, '#3ff2ff', 2, 60);
+      // Engine trail (v3): a fading cyan wake whenever the ship is moving.
+      if ((input.moveX !== 0 || input.moveY !== 0) && rng.chance(0.75)) {
+        state.particles.push({
+          x: p.x - Math.cos(p.angle) * 16 + rng.range(-4, 4),
+          y: p.y - Math.sin(p.angle) * 16 + rng.range(-4, 4),
+          vx: -p.vx * 0.12, vy: -p.vy * 0.12,
+          life: 0.4, maxLife: 0.4, r: rng.range(2.5, 5), color: '#3ff2ff', shard: false, trail: true,
+        });
+      }
       p.invulnerable = Math.max(0, p.invulnerable - dt);
       p.rapidTimer = Math.max(0, p.rapidTimer - dt);
       p.spreadTimer = Math.max(0, p.spreadTimer - dt);
@@ -458,6 +511,7 @@ export function createWorld(seed) {
       // Nova bomb.
       if (input.bomb && p.bombs > 0) {
         p.bombs -= 1;
+        state.bombsUsed += 1;
         input.bomb = false;
         state.flash = 0.7;
         state.shake = Math.max(state.shake, 18);
@@ -710,6 +764,10 @@ export function createWorld(seed) {
       pp.life -= dt;
       if (pp.life <= 0) state.popups.splice(i, 1);
     }
+    for (let i = state.feed.length - 1; i >= 0; i -= 1) {
+      state.feed[i].life -= dt;
+      if (state.feed[i].life <= 0) state.feed.splice(i, 1);
+    }
   }
 
   function reset() {
@@ -737,6 +795,17 @@ export function createWorld(seed) {
     state.pickups = [];
     state.draft = null;
     state.upgradesTaken = [];
+    state.killsByKind = {};
+    state.eliteKills = 0;
+    state.wavesCleared = 0;
+    state.bombsUsed = 0;
+    state.dashesUsed = 0;
+    state.shieldBreaks = 0;
+    state.pickupsTaken = 0;
+    state.feed = [];
+    state.banner = '';
+    state.bannerSub = '';
+    state.bannerTimer = 0;
     state.intermission = 0.6;
     resetPlayer();
   }
