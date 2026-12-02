@@ -1,4 +1,4 @@
-// NEON VOID — Starfall Arena, entry program for make.fun best-arcade-game-20261201-2000.
+// STARFALL VOID — Neon Arena, entry program for make.fun best-arcade-game-20261201-2000.
 // Copies game/ and screenshots/ beside this file into the output directory and writes
 // dossier.json with the kit's vendored buildDossier, byte for byte as the gate rebuilds it.
 // Locally: mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts

@@ -9,6 +9,7 @@ export function createInput(canvas) {
     firing: false,
     dash: false,
     bomb: false,
+    upgrade: -1,
     pressed: new Set(),
   };
 

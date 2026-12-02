@@ -1,4 +1,4 @@
-// NEON VOID entry point: fixed-step loop, screen flow, sound wiring, screenshot mode.
+// STARFALL VOID entry point: fixed-step loop, screen flow, upgrade drafts, sound wiring.
 import { STEP } from './config.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
@@ -14,6 +14,8 @@ const shot = params.get('shot');
 const seed = Number(params.get('seed') ?? 20261202) || 20261202;
 
 const world = createWorld(seed);
+// Handle for automated playtests and screenshot staging checks.
+window.__starfall = { world };
 const input = createInput(canvas);
 const audio = createAudio();
 
@@ -44,6 +46,9 @@ function playEvents(events) {
   else if (events & EVENT.explosion) audio.explosion(false);
   if (events & EVENT.hurt) audio.hurt();
   if (events & EVENT.powerup) audio.powerup();
+  if (events & EVENT.upgrade) audio.powerup();
+  if (events & EVENT.milestone) audio.wave();
+  if (events & EVENT.draft) announce('Wave cleared. Choose one upgrade: press 1, 2, 3 or click a card.');
   if (events & EVENT.dash) audio.dash();
   if (events & EVENT.bomb) audio.bomb();
   if (events & EVENT.waveStart) {
@@ -81,6 +86,23 @@ if (shot) {
     last = now;
     const pressed = input.consumePressed();
     if (pressed.has('m')) announce(audio.toggle() ? 'Sound on.' : 'Sound off.');
+    // Upgrade draft selection: number keys, or click on one of the three cards.
+    input.state.upgrade = -1;
+    if (world.state.draft && screen === SCREEN.play) {
+      if (pressed.has('1')) input.state.upgrade = 0;
+      else if (pressed.has('2')) input.state.upgrade = 1;
+      else if (pressed.has('3')) input.state.upgrade = 2;
+      else if (pressed.has('click')) {
+        const cardW = 300;
+        const gap = 28;
+        const startX = 640 - (cardW * 3 + gap * 2) / 2;
+        const rel = input.state.aimX - startX;
+        const idx = Math.floor(rel / (cardW + gap));
+        if (idx >= 0 && idx < 3 && rel - idx * (cardW + gap) < cardW && input.state.aimY >= 290 && input.state.aimY <= 480) {
+          input.state.upgrade = idx;
+        }
+      }
+    }
     if (screen === SCREEN.title && (pressed.has('enter') || pressed.has('click'))) startGame();
     else if (screen === SCREEN.over && (pressed.has('r') || pressed.has('enter') || pressed.has('click'))) startGame();
     else if (screen === SCREEN.play && (pressed.has('p') || pressed.has('escape'))) screen = SCREEN.pause;
